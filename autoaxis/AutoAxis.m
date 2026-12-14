@@ -47,6 +47,57 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
         decorationLabelOffsetRight
     end
 
+    % Pass-throughs for the physical-size properties (lengths, offsets, font sizes, stroke widths),
+    % expressed in multiples of getFigureSizeScale(). fooScaled = v sets foo = v * scale, and reading
+    % fooScaled returns foo / scale, so aa.axisMarginBottomScaled = 0.5 replaces
+    % aa.axisMarginBottom = 0.5 * getFigureSizeScale().
+    properties(Dependent)
+        axisPaddingScaled
+        axisPaddingLeftScaled
+        axisPaddingBottomScaled
+        axisPaddingRightScaled
+        axisPaddingTopScaled
+
+        axisMarginScaled
+        axisMarginLeftScaled
+        axisMarginBottomScaled
+        axisMarginRightScaled
+        axisMarginTopScaled
+
+        axisLabelOffsetScaled
+        axisLabelOffsetLeftScaled
+        axisLabelOffsetBottomScaled
+        axisLabelOffsetRightScaled
+        axisLabelOffsetTopScaled
+
+        decorationLabelOffsetScaled
+        decorationLabelOffsetLeftScaled
+        decorationLabelOffsetBottomScaled
+        decorationLabelOffsetRightScaled
+        decorationLabelOffsetTopScaled
+
+        tickLengthScaled
+        tickLineWidthScaled
+        tickFontSizeScaled
+        tickLabelOffsetScaled
+
+        markerWidthScaled
+        markerHeightScaled
+        markerLabelOffsetScaled
+        intervalThicknessScaled
+        alignedAnnotationThicknessScaled
+
+        labelFontSizeScaled
+        titleFontSizeScaled
+        subtitleFontSizeScaled
+        yLabelVerticalOffsetScaled
+        xLabelHorizontalOffsetScaled
+
+        scaleBarThicknessScaled
+        scaleBarLabelOffsetScaled
+        scaleBarFontSizeScaled
+    end
+
     % specify default aspects of layout and appearance
     properties
         % units used by all properties and anchor measurements
@@ -562,6 +613,240 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             else
                 v = ax.yAutoMinorTicks(end) - ax.yAutoMinorTicks(end-1);
             end
+        end
+    end
+
+    % get/set for the *Scaled pass-through properties: getters divide by getFigureSizeScale(),
+    % setters multiply by it
+    methods
+        function v = get.axisPaddingScaled(ax)
+            v = ax.axisPadding / getFigureSizeScale();
+        end
+        function set.axisPaddingScaled(ax, v)
+            ax.axisPadding = v * getFigureSizeScale();
+        end
+        function v = get.axisPaddingLeftScaled(ax)
+            v = ax.axisPaddingLeft / getFigureSizeScale();
+        end
+        function set.axisPaddingLeftScaled(ax, v)
+            ax.axisPaddingLeft = v * getFigureSizeScale();
+        end
+        function v = get.axisPaddingBottomScaled(ax)
+            v = ax.axisPaddingBottom / getFigureSizeScale();
+        end
+        function set.axisPaddingBottomScaled(ax, v)
+            ax.axisPaddingBottom = v * getFigureSizeScale();
+        end
+        function v = get.axisPaddingRightScaled(ax)
+            v = ax.axisPaddingRight / getFigureSizeScale();
+        end
+        function set.axisPaddingRightScaled(ax, v)
+            ax.axisPaddingRight = v * getFigureSizeScale();
+        end
+        function v = get.axisPaddingTopScaled(ax)
+            v = ax.axisPaddingTop / getFigureSizeScale();
+        end
+        function set.axisPaddingTopScaled(ax, v)
+            ax.axisPaddingTop = v * getFigureSizeScale();
+        end
+
+        function v = get.axisMarginScaled(ax)
+            v = ax.axisMargin / getFigureSizeScale();
+        end
+        function set.axisMarginScaled(ax, v)
+            ax.axisMargin = v * getFigureSizeScale();
+        end
+        function v = get.axisMarginLeftScaled(ax)
+            v = ax.axisMarginLeft / getFigureSizeScale();
+        end
+        function set.axisMarginLeftScaled(ax, v)
+            ax.axisMarginLeft = v * getFigureSizeScale();
+        end
+        function v = get.axisMarginBottomScaled(ax)
+            v = ax.axisMarginBottom / getFigureSizeScale();
+        end
+        function set.axisMarginBottomScaled(ax, v)
+            ax.axisMarginBottom = v * getFigureSizeScale();
+        end
+        function v = get.axisMarginRightScaled(ax)
+            v = ax.axisMarginRight / getFigureSizeScale();
+        end
+        function set.axisMarginRightScaled(ax, v)
+            ax.axisMarginRight = v * getFigureSizeScale();
+        end
+        function v = get.axisMarginTopScaled(ax)
+            v = ax.axisMarginTop / getFigureSizeScale();
+        end
+        function set.axisMarginTopScaled(ax, v)
+            ax.axisMarginTop = v * getFigureSizeScale();
+        end
+
+        function v = get.axisLabelOffsetScaled(ax)
+            v = ax.axisLabelOffset / getFigureSizeScale();
+        end
+        function set.axisLabelOffsetScaled(ax, v)
+            ax.axisLabelOffset = v * getFigureSizeScale();
+        end
+        function v = get.axisLabelOffsetLeftScaled(ax)
+            v = ax.axisLabelOffsetLeft / getFigureSizeScale();
+        end
+        function set.axisLabelOffsetLeftScaled(ax, v)
+            ax.axisLabelOffsetLeft = v * getFigureSizeScale();
+        end
+        function v = get.axisLabelOffsetBottomScaled(ax)
+            v = ax.axisLabelOffsetBottom / getFigureSizeScale();
+        end
+        function set.axisLabelOffsetBottomScaled(ax, v)
+            ax.axisLabelOffsetBottom = v * getFigureSizeScale();
+        end
+        function v = get.axisLabelOffsetRightScaled(ax)
+            v = ax.axisLabelOffsetRight / getFigureSizeScale();
+        end
+        function set.axisLabelOffsetRightScaled(ax, v)
+            ax.axisLabelOffsetRight = v * getFigureSizeScale();
+        end
+        function v = get.axisLabelOffsetTopScaled(ax)
+            v = ax.axisLabelOffsetTop / getFigureSizeScale();
+        end
+        function set.axisLabelOffsetTopScaled(ax, v)
+            ax.axisLabelOffsetTop = v * getFigureSizeScale();
+        end
+
+        function v = get.decorationLabelOffsetScaled(ax)
+            v = ax.decorationLabelOffset / getFigureSizeScale();
+        end
+        function set.decorationLabelOffsetScaled(ax, v)
+            ax.decorationLabelOffset = v * getFigureSizeScale();
+        end
+        function v = get.decorationLabelOffsetLeftScaled(ax)
+            v = ax.decorationLabelOffsetLeft / getFigureSizeScale();
+        end
+        function set.decorationLabelOffsetLeftScaled(ax, v)
+            ax.decorationLabelOffsetLeft = v * getFigureSizeScale();
+        end
+        function v = get.decorationLabelOffsetBottomScaled(ax)
+            v = ax.decorationLabelOffsetBottom / getFigureSizeScale();
+        end
+        function set.decorationLabelOffsetBottomScaled(ax, v)
+            ax.decorationLabelOffsetBottom = v * getFigureSizeScale();
+        end
+        function v = get.decorationLabelOffsetRightScaled(ax)
+            v = ax.decorationLabelOffsetRight / getFigureSizeScale();
+        end
+        function set.decorationLabelOffsetRightScaled(ax, v)
+            ax.decorationLabelOffsetRight = v * getFigureSizeScale();
+        end
+        function v = get.decorationLabelOffsetTopScaled(ax)
+            v = ax.decorationLabelOffsetTop / getFigureSizeScale();
+        end
+        function set.decorationLabelOffsetTopScaled(ax, v)
+            ax.decorationLabelOffsetTop = v * getFigureSizeScale();
+        end
+
+        function v = get.tickLengthScaled(ax)
+            v = ax.tickLength / getFigureSizeScale();
+        end
+        function set.tickLengthScaled(ax, v)
+            ax.tickLength = v * getFigureSizeScale();
+        end
+        function v = get.tickLineWidthScaled(ax)
+            v = ax.tickLineWidth / getFigureSizeScale();
+        end
+        function set.tickLineWidthScaled(ax, v)
+            ax.tickLineWidth = v * getFigureSizeScale();
+        end
+        function v = get.tickFontSizeScaled(ax)
+            v = ax.tickFontSize / getFigureSizeScale();
+        end
+        function set.tickFontSizeScaled(ax, v)
+            ax.tickFontSize = v * getFigureSizeScale();
+        end
+        function v = get.tickLabelOffsetScaled(ax)
+            v = ax.tickLabelOffset / getFigureSizeScale();
+        end
+        function set.tickLabelOffsetScaled(ax, v)
+            ax.tickLabelOffset = v * getFigureSizeScale();
+        end
+
+        function v = get.markerWidthScaled(ax)
+            v = ax.markerWidth / getFigureSizeScale();
+        end
+        function set.markerWidthScaled(ax, v)
+            ax.markerWidth = v * getFigureSizeScale();
+        end
+        function v = get.markerHeightScaled(ax)
+            v = ax.markerHeight / getFigureSizeScale();
+        end
+        function set.markerHeightScaled(ax, v)
+            ax.markerHeight = v * getFigureSizeScale();
+        end
+        function v = get.markerLabelOffsetScaled(ax)
+            v = ax.markerLabelOffset / getFigureSizeScale();
+        end
+        function set.markerLabelOffsetScaled(ax, v)
+            ax.markerLabelOffset = v * getFigureSizeScale();
+        end
+        function v = get.intervalThicknessScaled(ax)
+            v = ax.intervalThickness / getFigureSizeScale();
+        end
+        function set.intervalThicknessScaled(ax, v)
+            ax.intervalThickness = v * getFigureSizeScale();
+        end
+        function v = get.alignedAnnotationThicknessScaled(ax)
+            v = ax.alignedAnnotationThickness / getFigureSizeScale();
+        end
+        function set.alignedAnnotationThicknessScaled(ax, v)
+            ax.alignedAnnotationThickness = v * getFigureSizeScale();
+        end
+
+        function v = get.labelFontSizeScaled(ax)
+            v = ax.labelFontSize / getFigureSizeScale();
+        end
+        function set.labelFontSizeScaled(ax, v)
+            ax.labelFontSize = v * getFigureSizeScale();
+        end
+        function v = get.titleFontSizeScaled(ax)
+            v = ax.titleFontSize / getFigureSizeScale();
+        end
+        function set.titleFontSizeScaled(ax, v)
+            ax.titleFontSize = v * getFigureSizeScale();
+        end
+        function v = get.subtitleFontSizeScaled(ax)
+            v = ax.subtitleFontSize / getFigureSizeScale();
+        end
+        function set.subtitleFontSizeScaled(ax, v)
+            ax.subtitleFontSize = v * getFigureSizeScale();
+        end
+        function v = get.yLabelVerticalOffsetScaled(ax)
+            v = ax.yLabelVerticalOffset / getFigureSizeScale();
+        end
+        function set.yLabelVerticalOffsetScaled(ax, v)
+            ax.yLabelVerticalOffset = v * getFigureSizeScale();
+        end
+        function v = get.xLabelHorizontalOffsetScaled(ax)
+            v = ax.xLabelHorizontalOffset / getFigureSizeScale();
+        end
+        function set.xLabelHorizontalOffsetScaled(ax, v)
+            ax.xLabelHorizontalOffset = v * getFigureSizeScale();
+        end
+
+        function v = get.scaleBarThicknessScaled(ax)
+            v = ax.scaleBarThickness / getFigureSizeScale();
+        end
+        function set.scaleBarThicknessScaled(ax, v)
+            ax.scaleBarThickness = v * getFigureSizeScale();
+        end
+        function v = get.scaleBarLabelOffsetScaled(ax)
+            v = ax.scaleBarLabelOffset / getFigureSizeScale();
+        end
+        function set.scaleBarLabelOffsetScaled(ax, v)
+            ax.scaleBarLabelOffset = v * getFigureSizeScale();
+        end
+        function v = get.scaleBarFontSizeScaled(ax)
+            v = ax.scaleBarFontSize / getFigureSizeScale();
+        end
+        function set.scaleBarFontSizeScaled(ax, v)
+            ax.scaleBarFontSize = v * getFigureSizeScale();
         end
     end
     
