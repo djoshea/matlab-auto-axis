@@ -436,12 +436,8 @@ classdef LocationCurrent < handle & matlab.mixin.Copyable
                     end
                     markerSizeX = markerDiameterPoints / xDataToPoints;
                     markerSizeY = markerDiameterPoints / yDataToPoints;
-                    
-                    if posType == PositionType.MarkerDiameter
-                        markerSizeX = value;
-                        markerSizeY = value;
-                    end
                     setMarkerSize = false;
+                    markerSize = NaN;
 
                     xdata = get(h, 'XData');
                     ydata = get(h, 'YData');
@@ -561,6 +557,18 @@ classdef LocationCurrent < handle & matlab.mixin.Copyable
                                 xdata = (xdata - mid) / (hi - lo + markerSizeX) * value + mid;
                                 scale = value/(hi - lo + markerSizeX);
 
+                            case PositionType.MarkerDiameter
+                                % markers are sized in points, not data units, so leave
+                                % the vertex data alone and resize the marker itself.
+                                % markerDiameterPoints already holds the requested
+                                % rendered diameter (value converted above); undo the '.'
+                                % fudge factor to recover the MarkerSize property.
+                                markerSize = markerDiameterPoints;
+                                if strcmp(marker, '.')
+                                    markerSize = markerSize / 3.4;
+                                end
+                                setMarkerSize = true;
+
                             otherwise
                                 error('PositionType %s not supported for line', posType);
                         end
@@ -603,13 +611,14 @@ classdef LocationCurrent < handle & matlab.mixin.Copyable
                                 xdata(m) = value;
                                 
                             case PositionType.MarkerDiameter
+                                % markerDiameterPoints is the requested rendered diameter;
+                                % undo the '.' fudge factor to recover MarkerSize. The 3.4
+                                % was already applied when markerDiameterPoints was
+                                % computed above, so divide here rather than multiply.
                                 markerSize = markerDiameterPoints;
-                                if(strcmp(marker, '.'))
-                                    % for ., the size is the diameter
-                                    markerSize = markerSize * 3.4;
-                                elseif strcmp(marker, 'none')
-                                    markerSize = 0;
-                                end 
+                                if strcmp(marker, '.')
+                                    markerSize = markerSize / 3.4;
+                                end
                                 setMarkerSize = true;
                             otherwise
                                 error('PositionType %s not supported for applyToPointsWithinLine', posType);

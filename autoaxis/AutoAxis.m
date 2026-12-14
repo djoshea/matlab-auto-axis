@@ -77,7 +77,18 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
 
         interval_vcenterWithMarkers logical = true;
         interval_addSpaceForScaleBar logical = true;
-        
+        % the same for markers: whether addMarkerX leaves room for a scale bar between the axis and
+        % the marker. Used when addMarkerX is not passed addSpaceForScaleBar explicitly, so callers
+        % that never pass it (e.g. TrialData's time axes) can be steered per axis. Set both this and
+        % interval_addSpaceForScaleBar false to seat markers and intervals level with the scale bar
+        marker_addSpaceForScaleBar logical = true;
+
+        % set by alignAxisAnnotations: when true, every update first forces markers, intervals and
+        % scale bars to one thickness and one span, and their labels to one baseline. Thickness in
+        % the same units as markerHeight etc.; empty keeps the current scaleBarThickness
+        alignAnnotations logical = false;
+        alignedAnnotationThickness = [];
+
         % this controls both the gap between tick lines and tick labels,
         % and between tick labels and axis label offset
         tickLabelOffset % AutoAxis_TickLabelOffset [0.1] cm
@@ -3510,10 +3521,21 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             p.addParameter('textOffsetX', 0, @isscalar);
             p.addParameter('horizontalAlignment', 'center', @isstringlike);
             p.addParameter('verticalAlignment', 'top', @isstringlike);
-            p.addParameter('addSpaceForScaleBar', true, @islogical);
+            % empty: follow the axis property marker_addSpaceForScaleBar, read at each update rather
+            % than now, so it can be set after the marker is added -- e.g. after a plotting function
+            % that clears the axis and so replaces the AutoAxis instance
+            p.addParameter('addSpaceForScaleBar', [], @(x) isempty(x) || islogical(x));
             p.CaseSensitive = false;
             p.parse(varargin{:});
-            
+
+            if isempty(p.Results.addSpaceForScaleBar)
+                scaleBarSpace = @(ax) ax.marker_addSpaceForScaleBar * ax.scaleBarThickness;
+            elseif p.Results.addSpaceForScaleBar
+                scaleBarSpace = @(ax) ax.scaleBarThickness;
+            else
+                scaleBarSpace = @(ax) 0;
+            end
+
             label = char(p.Results.label);
             
             yl = get(ax.axh, 'YLim');
@@ -3607,11 +3629,7 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             ax.addAnchor(ai);
             
             % anchor marker to axis
-            if p.Results.addSpaceForScaleBar
-                offsetBottom = @(ax, varargin) ax.axisPaddingBottom + ax.scaleBarThickness;
-            else
-                offsetBottom = 'axisPaddingBottom';
-            end
+            offsetBottom = @(ax, varargin) ax.axisPaddingBottom + scaleBarSpace(ax);
             ai = AutoAxis.AnchorInfo(hm, PositionType.Top, ...
                 ax.axh, PositionType.Bottom, offsetBottom, ...
                 sprintf('markerX ''%s'' to bottom of axis', label));
@@ -3622,11 +3640,7 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             % anchored
             offY = p.Results.textOffsetY;
             pos = PositionType.verticalAlignmentToPositionType(p.Results.verticalAlignment);  
-            if p.Results.addSpaceForScaleBar
-                offsetBottom = @(ax, varargin) ax.axisPaddingBottom + ax.scaleBarThickness + ax.markerHeight + ax.markerLabelOffset + offY;
-            else
-                offsetBottom = @(ax, varargin) ax.axisPaddingBottom + ax.markerHeight + ax.markerLabelOffset + offY;
-            end
+            offsetBottom = @(ax, varargin) ax.axisPaddingBottom + scaleBarSpace(ax) + ax.markerHeight + ax.markerLabelOffset + offY;
             ai = AutoAxis.AnchorInfo(ht, pos, ...
                 ax.axh, PositionType.Bottom, offsetBottom, ...
                 sprintf('markerX label ''%s'' to bottom of axis', label));
@@ -4240,9 +4254,20 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             p.addParameter('manualPos', 0, @isscalar); % when leaveInPlace is true, where to place overall top along y
             p.addParameter('textOffsetY', 0, @isscalar);
             p.addParameter('textOffsetX', 0, @isscalar);
-            p.addParameter('addSpaceForScaleBar', true, @islogical);
+            % EMPTY MEANS "LEAVE THE AXIS PROPERTY ALONE", a third state true and false
+            % cannot express. These two are properties of the AXIS
+            % (interval_addSpaceForScaleBar, interval_vcenterWithMarkers) set by a
+            % per-interval call, so an interval with no opinion must not overwrite what a
+            % previous one asked for.
+            %
+            % They used to default to true and be applied as one-way latches -- "if
+            % p.Results.x, ax.interval_x = true; end", no else -- so passing false was
+            % silently ignored while OMITTING the argument reset the property to true.
+            % That is inverted: the value you passed did nothing and the one you left out
+            % did the damage.
+            p.addParameter('addSpaceForScaleBar', [], @(x) isempty(x) || islogical(x));
             p.addParameter('manualVerticalOffset', [], @(x) true);
-            p.addParameter('vcenterWithMarkers', true, @islogical);
+            p.addParameter('vcenterWithMarkers', [], @(x) isempty(x) || islogical(x));
             p.addParameter('horizontalAlignment', 'center', @ischar);
             p.addParameter('verticalAlignment', 'top', @ischar);
             p.addParameter('fontSize', ax.tickFontSize, @isscalar);
@@ -4304,11 +4329,14 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             ax.addAnchor(ai);
 
             % defer to compute_interval_offset to do the computation so that this can be updated automatically
-            if p.Results.vcenterWithMarkers
-                ax.interval_vcenterWithMarkers = true;
+            % Assigned, not latched: an explicit false now takes effect, and an omitted
+            % argument ([]) leaves the axis property as it stands. See the parameter
+            % declarations above for what this replaced.
+            if ~isempty(p.Results.vcenterWithMarkers)
+                ax.interval_vcenterWithMarkers = p.Results.vcenterWithMarkers;
             end
-            if p.Results.addSpaceForScaleBar
-                ax.interval_addSpaceForScaleBar = true;
+            if ~isempty(p.Results.addSpaceForScaleBar)
+                ax.interval_addSpaceForScaleBar = p.Results.addSpaceForScaleBar;
             end
             
             if ~isempty(p.Results.manualVerticalOffset)
@@ -4360,6 +4388,133 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             
             % put in top layer
             ax.addHandlesToCollection('intervals', hlist);
+        end
+
+        function alignAxisAnnotations(ax, thickness)
+            % Markers, intervals and scale bars share one thickness and occupy the same span next
+            % to the axis, and their labels share one baseline. Stays in force: it is re-applied at
+            % every update, overriding markerHeight, intervalThickness, scaleBarThickness,
+            % scaleBarLabelOffset and the addSpaceForScaleBar / vcenterWithMarkers flags.
+            %
+            %   aa.alignAxisAnnotations();                    % at the current scaleBarThickness
+            %   aa.alignAxisAnnotations(0.08 * getFigureSizeScale());
+            %
+            % Both axes. The sizes and label offsets are shared properties, so the y scale bar takes
+            % the same thickness and label gap as the x annotations. AutoAxis draws markers and
+            % intervals only along x (addMarkerX / addIntervalX; there is no Y counterpart), so on y
+            % the scale bar is the only annotation this governs. The placement flags it sets are the
+            % x-only ones.
+            %
+            % Along x, everything hangs from axisPaddingBottom: marker tops, interval tops and the
+            % scale bar top all sit there, each `thickness` tall, and every label hangs
+            % thickness + markerLabelOffset below it.
+            if nargin < 2
+                thickness = [];
+            end
+            ax.alignAnnotations = true;
+            ax.alignedAnnotationThickness = thickness;
+            ax.applyAnnotationAlignment();
+        end
+
+        function applyAnnotationAlignment(ax)
+            % the settings alignAxisAnnotations keeps in force; see there
+            t = ax.alignedAnnotationThickness;
+            if isempty(t)
+                t = ax.scaleBarThickness;
+            end
+            ax.markerHeight = t;
+            ax.intervalThickness = t;
+            ax.scaleBarThickness = t;
+            % no gap for a scale bar between the axis and the markers / intervals: they sit level
+            % with it. Intervals are then placed by their tops; with equal thickness that is the
+            % same span as centering on the markers
+            ax.marker_addSpaceForScaleBar = false;
+            ax.interval_addSpaceForScaleBar = false;
+            ax.interval_vcenterWithMarkers = true;
+            % marker / interval labels hang thickness + markerLabelOffset below the padding, the
+            % scale bar label hangs scaleBarThickness + scaleBarLabelOffset: equal thickness, so
+            % match the offsets
+            ax.scaleBarLabelOffset = ax.markerLabelOffset;
+        end
+
+        function centerLabelOverHandles(ax, ht, h, offsetX)
+            % Anchor label ht's horizontal center to the horizontal center of the union of the
+            % handles h, plus offsetX (cm). Used to put one label under a group of marks or
+            % intervals, e.g. every pulse of a stim train, rather than under the first of them.
+            % Re-solved at every update, so it follows changes in x limits.
+            %
+            % The label must not already carry a horizontal anchor: create it with textOffsetX = 0
+            % and pass the offset here instead.
+            import AutoAxis.AnchorInfo;
+            import AutoAxis.PositionType;
+            if nargin < 4 || isempty(offsetX)
+                offsetX = 0;
+            end
+            h = h(isgraphics(h));
+            if isempty(ht) || ~isgraphics(ht) || isempty(h)
+                return;
+            end
+            set(ht, 'HorizontalAlignment', 'center');
+            ax.addAnchor(AnchorInfo(ht, PositionType.HCenter, h, PositionType.HCenter, offsetX, ...
+                sprintf('label ''%s'' centered over %d handles', strjoin(string(ht.String), ' '), numel(h))));
+        end
+
+        function [hm, ht] = addMarkerGroupX(ax, xs, label, varargin)
+            % One marker at each of xs, with a single label centered under the whole group.
+            % Name-value pairs pass to addMarkerX for every marker; textOffsetX shifts the
+            % centered label (cm) instead of any one marker's.
+            %
+            %   aa.addMarkerGroupX(0:25:175, 'Stim', markerColor=c, labelColor=c);
+            %
+            % hm: one marker rectangle per x. ht: the label.
+            p = inputParser();
+            p.KeepUnmatched = true;
+            p.addParameter('textOffsetX', 0, @isscalar);
+            p.parse(varargin{:});
+            rest = AutoAxis.unmatchedToArgs(p.Unmatched);
+
+            xs = xs(:);
+            hm = gobjects(numel(xs), 1);
+            ht = gobjects(0);
+            for i = 1:numel(xs)
+                if i == 1
+                    [hm(i), ht] = ax.addMarkerX(xs(i), label, rest{:});
+                else
+                    % its empty label stays: it is anchored, and deleting it would orphan those
+                    hm(i) = ax.addMarkerX(xs(i), '', rest{:});
+                end
+            end
+            ax.centerLabelOverHandles(ht, hm, p.Results.textOffsetX);
+        end
+
+        function [hr, ht] = addIntervalGroupX(ax, intervals, label, varargin)
+            % One interval per row of intervals (N x 2), with a single label centered under the
+            % whole group. Name-value pairs pass to addIntervalX for every interval; textOffsetX
+            % shifts the centered label (cm).
+            %
+            % hr: the main rectangle of each interval (not its error range). ht: the label.
+            p = inputParser();
+            p.KeepUnmatched = true;
+            p.addParameter('textOffsetX', 0, @isscalar);
+            p.parse(varargin{:});
+            rest = AutoAxis.unmatchedToArgs(p.Unmatched);
+
+            assert(size(intervals, 2) == 2, 'intervals must be N x 2');
+            nI = size(intervals, 1);
+            hr = gobjects(nI, 1);
+            ht = gobjects(0);
+            for i = 1:nI
+                if i == 1
+                    [hri, ht] = ax.addIntervalX(intervals(i, :), label, rest{:});
+                else
+                    % its empty label stays: it is anchored, and deleting it would orphan those
+                    hri = ax.addIntervalX(intervals(i, :), '', rest{:});
+                end
+                if ~isempty(hri)
+                    hr(i) = hri(end); % the interval itself; any error range comes first
+                end
+            end
+            ax.centerLabelOverHandles(ht, hr, p.Results.textOffsetX);
         end
 
         function offset = compute_interval_offset(ax, varargin)
@@ -5704,6 +5859,475 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             
             % list as generated content
             ax.addHandlesToCollection('generated', hvec);
+        end
+
+        function [hvec, hElements] = addCustomLegend(ax, labels, elements, varargin)
+            % Like addColoredLabels, but draws one or more plot elements ("swatches") to
+            % the left of each label: a line segment, a marker, a marker with a CI
+            % whisker, a shaded band, and so on.
+            %
+            % elements is a cell array with one cell per label. Each cell is either a
+            % graphics handle vector, or a function handle called as fn(label, axh) or
+            % fn(label, axh, color) -- the arity is taken from nargin(fn) -- returning a
+            % handle vector or an AutoAxis.LegendElement spec struct array. A bare function
+            % handle (not wrapped in a cell) is used for every label.
+            %
+            % Each entry's elements are scaled so that the larger of their width and height
+            % equals elementSize, preserving aspect ratio; the same elementSize is shared
+            % by every entry. Sizes become absolute-cm anchors, so the swatches keep a
+            % constant physical size as the figure is resized or the limits change.
+            %
+            % See AutoAxis.LegendElement for the swatch builders, and
+            % notes/anchor-machinery.md for why the sizes are cm constants.
+
+            import AutoAxis.PositionType;
+            import AutoAxis.AnchorInfo;
+            import AutoAxis.LegendElement;
+            import AutoAxis.LocationCurrent;
+
+            p = inputParser();
+            p.addParameter('colors', [], @(x) true);
+            p.addParameter('posX', PositionType.Right, @(x) isa(x, 'AutoAxis.PositionType'));
+            p.addParameter('posY', PositionType.Top, @(x) isa(x, 'AutoAxis.PositionType'));
+            p.addParameter('outsideX', false, @islogical);
+            p.addParameter('outsideY', false, @islogical);
+            p.addParameter('fontSize', ax.labelFontSize, @(x) isscalar(x) || isvector(x));
+            p.addParameter('fontWeight', "normal");
+            p.addParameter('spacing', 'tickLabelOffset', @(x) true);
+            p.addParameter('offsetX', '', @(x) true);
+            p.addParameter('offsetY', '', @(x) true);
+            p.addParameter('stacking', 'vertical', @isstringlike);
+            p.addParameter('fillColor', 'none', @(x) true);
+            p.addParameter('fillAlpha', 1, @isscalar);
+            p.addParameter('interpreter', 'none', @isstringlike);
+            p.addParameter('addAnchorsPosX', true, @islogical);
+            p.addParameter('addAnchorsPosY', true, @islogical);
+            p.addParameter('elementSize', [], @(x) true);
+            p.addParameter('elementSpacing', 'tickLabelOffset', @(x) true);
+            p.addParameter('labelAlign', 'auto', @(x) isstringlike(x) && ...
+                ismember(char(x), {'auto', 'left', 'right', 'center'}));
+            p.addParameter('elementOffsetX', 0, @isscalar);
+            p.addParameter('elementOffsetY', 0, @isscalar);
+            p.parse(varargin{:});
+
+            posX = p.Results.posX;
+            posY = p.Results.posY;
+            outsideX = p.Results.outsideX;
+            outsideY = p.Results.outsideY;
+            vertical = strcmp(p.Results.stacking, 'vertical');
+
+            offsetX = p.Results.offsetX;
+            if isempty(offsetX)
+                if outsideX, offsetX = 'tickLabelOffset'; else, offsetX = '-tickLabelOffset'; end
+            end
+            offsetY = p.Results.offsetY;
+            if isempty(offsetY)
+                if outsideY, offsetY = 'tickLabelOffset'; else, offsetY = '-tickLabelOffset'; end
+            end
+
+            if isnumeric(labels)
+                labels = arrayfun(@num2str, labels, 'UniformOutput', false);
+            end
+            if ischar(labels)
+                labels = string(labels);
+            end
+            N = numel(labels);
+
+            colors = p.Results.colors;
+            if isempty(colors)
+                colors = get(ax.axh, 'ColorOrder');
+            end
+
+            fontSize = p.Results.fontSize;
+            if isscalar(fontSize), fontSize = repmat(fontSize, N, 1); end
+            fontWeight = string(p.Results.fontWeight);
+            if isscalar(fontWeight), fontWeight = repmat(fontWeight, N, 1); end
+
+            % Resolve elementSize to cm up front: the fractions below need arithmetic on
+            % it, and freezing it here is what makes every size anchor an absolute constant.
+            elementSize = p.Results.elementSize;
+            if isempty(elementSize)
+                elementSize = max(fontSize) / 72 * 2.54; % text height, in cm
+            elseif ischar(elementSize) || isstring(elementSize)
+                elementSize = ax.(char(elementSize));
+            elseif isa(elementSize, 'function_handle')
+                elementSize = elementSize(ax, []);
+            end
+
+            rev = strcmp(get(ax.axh, 'YDir'), 'reverse');
+
+            % Each label's X comes from where it was created plus the group translate --
+            % individual labels are never anchored in X -- so HorizontalAlignment is what
+            % actually decides whether the block reads flush-left or flush-right. Default
+            % 'auto' keeps addColoredLabels' behavior of deriving it from posX; setting it
+            % to 'left' puts every label's left edge against the element column, which is
+            % the conventional legend look and keeps short labels next to their swatch.
+            if strcmp(p.Results.labelAlign, 'auto')
+                if outsideX
+                    horzAlign = posX.flip().toHorizontalAlignment();
+                else
+                    horzAlign = posX.toHorizontalAlignment();
+                end
+            else
+                horzAlign = char(p.Results.labelAlign);
+            end
+            if outsideY
+                vertAlign = posY.flip().toVerticalAlignment();
+            else
+                vertAlign = posY.toVerticalAlignment();
+            end
+
+            % ---- build the label text, exactly as addColoredLabels does ----
+            hvec = AutoAxis.allocateHandleVector(N);
+            for i = 1:N
+                if vertical
+                    x = 0;
+                    y = (~rev * -i);
+                else
+                    y = 0;
+                    x = ~rev * i;
+                end
+
+                hvec(i) = text(x, y, labels{i}, 'FontSize', fontSize(i), ...
+                    'FontWeight', fontWeight(i), 'Color', colorForEntry(colors, i), ...
+                    'Margin', 0.001, 'HorizontalAlignment', horzAlign, ...
+                    'VerticalAlignment', vertAlign, 'Interpreter', p.Results.interpreter, ...
+                    'Parent', ax.axhDraw);
+
+                if isempty(p.Results.fillColor) || (ischar(p.Results.fillColor) && strcmp(p.Results.fillColor, 'none'))
+                    set(hvec(i), 'BackgroundColor', 'none');
+                else
+                    set(hvec(i), 'BackgroundColor', p.Results.fillColor);
+                    if p.Results.fillAlpha < 1
+                        hvec(i).BackgroundColor(4) = p.Results.fillAlpha;
+                    end
+                end
+            end
+
+            % ---- materialize each entry's elements ----
+            if ~iscell(elements)
+                elements = repmat({elements}, N, 1);
+            end
+            assert(numel(elements) == N, ...
+                'elements must have one entry per label (got %d for %d labels)', numel(elements), N);
+
+            specs = cell(N, 1);
+            measured = false(N, 1);
+            for i = 1:N
+                e = elements{i};
+                if isa(e, 'function_handle')
+                    nIn = nargin(e);
+                    if nIn < 0 || nIn >= 3
+                        e = e(labels{i}, ax.axhDraw, colorForEntry(colors, i));
+                    else
+                        e = e(labels{i}, ax.axhDraw);
+                    end
+                end
+
+                if isstruct(e)
+                    sp = e(:);
+                    % A spec that declares no fraction is still a measured entry: spec() is
+                    % also how a caller annotates raw handles, e.g. spec(h, resize=false).
+                    declaresFrac = arrayfun(@(q) ~isnan(q.widthFrac) || ...
+                        ~isnan(q.heightFrac) || ~isnan(q.markerDiameterFrac), sp);
+                    if ~any(declaresFrac)
+                        LegendElement.prepare(cat(1, sp.h), ax.axhDraw);
+                        measured(i) = true;
+                    end
+                else
+                    % plain handle vector: measure it and preserve its aspect ratio
+                    e = e(:);
+                    LegendElement.prepare(e, ax.axhDraw);
+                    spCell = arrayfun(@(hh) LegendElement.spec(hh), e, 'UniformOutput', false);
+                    sp = cat(1, spCell{:});
+                    measured(i) = true;
+                end
+                assert(~isempty(sp), 'No legend elements produced for label "%s"', labels{i});
+
+                % fail early and by name rather than from inside update()
+                for k = 1:numel(sp)
+                    t = get(sp(k).h, 'Type');
+                    if ~ismember(t, {'line', 'scatter', 'patch', 'rectangle', 'image', 'arrowshape'})
+                        error('AutoAxis:UnsupportedLegendElement', ...
+                            ['Legend element for "%s" is a %s handle, which AutoAxis cannot ' ...
+                             'position. Supported: line, scatter, patch, rectangle, image.'], ...
+                            labels{i}, t);
+                    end
+                end
+                specs{i} = sp;
+            end
+
+            % ---- size anchors, in absolute cm ----
+            ax.updateAxisScaling();
+            tol = 1e-9;
+
+            % widest finished swatch, so the element column can be widened to fit one that
+            % resize=false let through rather than letting it overrun the labels
+            entryWidthCm = nan(N, 1);
+
+            % Per-entry cosmetic nudges in cm, uniform value plus whatever the entry's own
+            % spec asked for. Entry level like resize, read from the first spec, since the
+            % whole swatch moves as one. Folded into the placement anchor margins below so
+            % they survive every update rather than being baked into the data coordinates.
+            offXCm = repmat(p.Results.elementOffsetX, N, 1);
+            offYCm = repmat(p.Results.elementOffsetY, N, 1);
+            for i = 1:N
+                if isfield(specs{i}, 'offsetX')
+                    offXCm(i) = offXCm(i) + specs{i}(1).offsetX;
+                    offYCm(i) = offYCm(i) + specs{i}(1).offsetY;
+                end
+            end
+
+            for i = 1:N
+                sp = specs{i};
+                nH = numel(sp);
+
+                locCell = cell(nH, 1);
+                for k = 1:nH
+                    locCell{k} = LocationCurrent.buildForHandle(sp(k).h, ax);
+                end
+                locs = cat(1, locCell{:});
+
+                wCmH = arrayfun(@(L) abs(L.right - L.left) * ax.xDataToUnits, locs);
+                hCmH = arrayfun(@(L) abs(L.top - L.bottom) * ax.yDataToUnits, locs);
+
+                % resize is an entry-level property, read from the entry's first spec.
+                % See LegendElement.spec for the three values and what they mean.
+                rz = "clamp";
+                if isfield(sp, 'resize')
+                    rz = sp(1).resize;
+                end
+                noResize = islogical(rz) && ~rz;
+
+                s = NaN;
+                if measured(i)
+                    gl = LocationCurrent.getAggregateValue(ax, locs, PositionType.Left);
+                    gr = LocationCurrent.getAggregateValue(ax, locs, PositionType.Right);
+                    gt = LocationCurrent.getAggregateValue(ax, locs, PositionType.Top);
+                    gb = LocationCurrent.getAggregateValue(ax, locs, PositionType.Bottom);
+                    gw = abs(gr - gl) * ax.xDataToUnits;
+                    gh = abs(gt - gb) * ax.yDataToUnits;
+                    assert(max(gw, gh) > tol, ...
+                        'Legend elements for "%s" have zero extent, nothing to scale', labels{i});
+
+                    % How hard to normalize a drawn swatch. Aspect is preserved in every
+                    % case; only the factor differs.
+                    if noResize
+                        s = 1;                                      % keep the drawn size
+                    elseif islogical(rz) && rz
+                        s = elementSize / max(gw, gh);              % always normalize
+                    else
+                        s = min(1, elementSize / max(gw, gh));      % clamp: shrink only
+                    end
+                    entryWidthCm(i) = gw * s;
+                elseif noResize
+                    % builder with resize=false: no size anchors at all, so the swatch keeps
+                    % whatever absolute properties it was given (markerSize, lineWidth) and
+                    % whatever the reference box gave it. Its width is then unknown here, so
+                    % leave entryWidthCm as NaN and let the column fall back to elementSize.
+                else
+                    % declared: the widest thing any handle asks for
+                    % the trailing 0 keeps max non-empty when a spec declares only heightFrac
+                    fr = arrayfun(@(q) max([q.widthFrac, q.markerDiameterFrac, 0], [], 'omitnan'), sp);
+                    entryWidthCm(i) = max(fr, [], 'omitnan') * elementSize;
+                end
+
+                for k = 1:nH
+                    hk = sp(k).h;
+                    hType = get(hk, 'Type');
+
+                    if measured(i)
+                        tW = wCmH(k) * s;
+                        tH = hCmH(k) * s;
+                        % MarkerSize is already in points, i.e. already a physical size the
+                        % caller picked deliberately - exactly like LineWidth, which is
+                        % never rescaled either. Only data-unit geometry gets normalized,
+                        % so a raw marker keeps the size it was drawn at. Builders still
+                        % size their markers via markerDiameterFrac below.
+                        tM = NaN;
+                    elseif noResize
+                        % declared but opted out: emit nothing, leave it exactly as built
+                        [tW, tH, tM] = deal(NaN);
+                    else
+                        tW = sp(k).widthFrac * elementSize;
+                        tH = sp(k).heightFrac * elementSize;
+                        tM = sp(k).markerDiameterFrac * elementSize;
+                    end
+
+                    % MarkerDiameter must be anchored before Width/Height: the line width
+                    % math reads the current MarkerSize. prioritizeAnchorOrder enforces
+                    % this ordering, we just have to emit both.
+                    if ~isnan(tM) && tM > 0 && strcmp(hType, 'line') && ~strcmp(get(hk, 'Marker'), 'none')
+                        ax.addAnchor(AnchorInfo(hk, PositionType.MarkerDiameter, [], tM, 0, ...
+                            sprintf('customLegend "%s" element %d markerDiameter', labels{i}, k)));
+                    end
+
+                    % Width/Height silently no-op on a degenerate extent or a single
+                    % vertex, so skip those rather than emit a dead anchor
+                    canScale = true;
+                    if ismember(hType, {'line', 'scatter'})
+                        canScale = numel(get(hk, 'XData')) > 1;
+                    end
+
+                    if canScale && ~isnan(tW) && tW > 0 && wCmH(k) > tol
+                        ax.addAnchor(AnchorInfo(hk, PositionType.Width, [], tW, 0, ...
+                            sprintf('customLegend "%s" element %d width', labels{i}, k)));
+                    end
+                    if canScale && ~isnan(tH) && tH > 0 && hCmH(k) > tol
+                        ax.addAnchor(AnchorInfo(hk, PositionType.Height, [], tH, 0, ...
+                            sprintf('customLegend "%s" element %d height', labels{i}, k)));
+                    end
+                end
+
+                % ---- hold composite elements together ----
+                for k = 2:nH
+                    if ~sp(k).centerOnRoot, continue; end
+                    if measured(i)
+                        dxCm = (locs(k).hcenter - locs(1).hcenter) * ax.xDataToUnits * s;
+                        dyCm = (locs(k).vcenter - locs(1).vcenter) * ax.yDataToUnits * s;
+                    else
+                        dxCm = 0;
+                        dyCm = 0;
+                    end
+                    % HCenter/VCenter margins are applied negated (see processAnchor)
+                    ax.addAnchor(AnchorInfo(sp(k).h, PositionType.HCenter, sp(1).h, ...
+                        PositionType.HCenter, -dxCm, ...
+                        sprintf('customLegend "%s" element %d hcenter to element 1', labels{i}, k)));
+                    ax.addAnchor(AnchorInfo(sp(k).h, PositionType.VCenter, sp(1).h, ...
+                        PositionType.VCenter, -dyCm, ...
+                        sprintf('customLegend "%s" element %d vcenter to element 1', labels{i}, k)));
+                end
+            end
+
+            hElements = cell(N, 1);
+            for i = 1:N
+                hElements{i} = AutoAxisUtilities.makecol([specs{i}.h]);
+            end
+            hAll = [AutoAxisUtilities.makecol(hvec); cat(1, hElements{:})];
+
+            % ---- alignment and stacking ----
+            if vertical
+                if posY == PositionType.Top
+                    root = 1; toOffset = -1; innerPosY = PositionType.Top;
+                else
+                    root = N; toOffset = 1; innerPosY = PositionType.Bottom;
+                end
+
+                groupOffsetXCm = 0;   % vertical: every entry's offsetX is applied per entry
+
+                % chain the labels, exactly as addColoredLabels does
+                for i = 1:N
+                    if i ~= root
+                        ax.addAnchor(AnchorInfo(hvec(i), innerPosY, hvec(i+toOffset), ...
+                            innerPosY.flip(), p.Results.spacing, ...
+                            sprintf('customLegend "%s" %s to "%s" %s', labels{i}, ...
+                            char(posY), labels{i+toOffset}, char(posY.flip()))));
+                    end
+                end
+
+                % each entry's elements: vertically centered on their own label, and
+                % horizontally centered within a fixed-width column sitting just to the
+                % left of the label block. Anchoring the column against the whole label
+                % vector keeps it straight regardless of how long individual labels are.
+                % The column is elementSize wide unless some swatch came out wider, which
+                % resize=false permits; widening keeps it clear of the label text.
+                colWidth = max([elementSize; entryWidthCm(~isnan(entryWidthCm))]);
+                for i = 1:N
+                    ax.addAnchor(AnchorInfo(hElements{i}, PositionType.VCenter, hvec(i), ...
+                        PositionType.VCenter, -offYCm(i), ...
+                        sprintf('customLegend "%s" element vcenter to label', labels{i})));
+                    ax.addAnchor(AnchorInfo(hElements{i}, PositionType.HCenter, hvec, ...
+                        PositionType.Left, {p.Results.elementSpacing, colWidth/2, -offXCm(i)}, ...
+                        sprintf('customLegend "%s" element into column', labels{i})));
+                end
+
+            else
+                % entries run left to right, each as element-then-label, so the chain hops
+                % label -> next element rather than label -> label
+                % In a chain, an entry's offsetX reads as extra gap inserted before it, so
+                % it also shifts everything downstream. Entry 1 has no preceding link -- the
+                % group anchor owns that edge -- so its offsetX is folded into the group
+                % offset below, which nudges the legend as a whole. Same interpretation,
+                % just applied one level up.
+                for i = 1:N
+                    ax.addAnchor(AnchorInfo(hElements{i}, PositionType.VCenter, hvec(i), ...
+                        PositionType.VCenter, -offYCm(i), ...
+                        sprintf('customLegend "%s" element vcenter to label', labels{i})));
+                    ax.addAnchor(AnchorInfo(hvec(i), PositionType.Left, hElements{i}, ...
+                        PositionType.Right, p.Results.elementSpacing, ...
+                        sprintf('customLegend "%s" label to right of element', labels{i})));
+                    if i > 1
+                        ax.addAnchor(AnchorInfo(hElements{i}, PositionType.Left, hvec(i-1), ...
+                            PositionType.Right, {p.Results.spacing, offXCm(i)}, ...
+                            sprintf('customLegend "%s" element to right of "%s"', ...
+                            labels{i}, labels{i-1})));
+                    end
+                end
+                groupOffsetXCm = offXCm(1);
+            end
+
+            % Anchor the legend to the axis. X uses labels AND elements, since the element
+            % column is real horizontal extent that must sit inside the axis. Y uses the
+            % labels only, as addColoredLabels does: elements are vertically centered on
+            % their labels, so the text rows define the vertical extent. Including the
+            % elements here would feed offsetY back into the group's own bounding box --
+            % nudging the swatch at the pinned edge would extend the group and the anchor
+            % would drag the whole legend back, cancelling the nudge.
+            if p.Results.addAnchorsPosY
+                if outsideY
+                    ax.addAnchor(AnchorInfo(hvec, posY.flip(), ax.axh, posY, offsetY, ...
+                        sprintf('customLegend group %s to outside axis %s', char(posY.flip()), char(posY))));
+                else
+                    ax.addAnchor(AnchorInfo(hvec, posY, ax.axh, posY, offsetY, ...
+                        sprintf('customLegend group %s to axis %s', char(posY), char(posY))));
+                end
+            end
+            if p.Results.addAnchorsPosX
+                gx = offsetX;
+                if groupOffsetXCm ~= 0
+                    % posX is Left or Right; a Left anchor negates its margin, a Right
+                    % anchor does not, so the sign has to follow which edge we pinned to
+                    if posX == PositionType.Left
+                        gx = {offsetX, -groupOffsetXCm};
+                    else
+                        gx = {offsetX, groupOffsetXCm};
+                    end
+                end
+                if outsideX
+                    ax.addAnchor(AnchorInfo(hAll, posX.flip(), ax.axh, posX, gx, ...
+                        sprintf('customLegend group %s to outside axis %s', char(posX.flip()), char(posX))));
+                else
+                    ax.addAnchor(AnchorInfo(hAll, posX, ax.axh, posX, gx, ...
+                        sprintf('customLegend group %s to axis %s', char(posX), char(posX))));
+                end
+            end
+
+            ax.addHandlesToCollection('topLayer', hAll);
+            ax.addHandlesToCollection('generated', hAll);
+
+            % nested helpers; input names must not shadow this method's variables
+            function cOut = colorForEntry(cvals, idx)
+                if iscell(cvals)
+                    cOut = cvals{idx};
+                elseif size(cvals, 1) == 1
+                    cOut = cvals;
+                else
+                    cOut = cvals(mod(idx-1, size(cvals, 1)) + 1, :);
+                end
+            end
+
+            function dOut = markerDiameterCm(hOne)
+                % rendered marker diameter in cm, NaN if this handle has no marker.
+                % scatter is excluded because LocationCurrent.setPosition has no
+                % MarkerDiameter case for it.
+                dOut = NaN;
+                if ~strcmp(get(hOne, 'Type'), 'line'), return; end
+                mk = get(hOne, 'Marker');
+                if strcmp(mk, 'none'), return; end
+                dOut = get(hOne, 'MarkerSize');
+                if strcmp(mk, '.'), dOut = dOut * 3.4; end
+                dOut = dOut / 72 * 2.54;
+            end
         end
         
         function h = addInsetTitle(ax, title, subtitle, varargin)
@@ -7419,7 +8043,12 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             if ax.requiresReconfigure
                 ax.reconfigurePostLoad();
             end
-                    
+
+            % re-applied each update, so a later change to any one size cannot break the match
+            if ax.alignAnnotations
+                ax.applyAnnotationAlignment();
+            end
+
             %disp('autoaxis.update!');
             gridActive = strcmp(ax.axh.XGrid, 'on') || strcmp(ax.axh.YGrid, 'on') || ...
                 strcmp(ax.axh.XMinorGrid, 'on') || strcmp(ax.axh.YMinorGrid, 'on');
@@ -8791,6 +9420,14 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
     end
     
     methods(Static)
+        function args = unmatchedToArgs(s)
+            % inputParser's Unmatched struct back to a name-value cell, for passing through
+            flds = fieldnames(s);
+            args = cell(1, 2 * numel(flds));
+            args(1:2:end) = flds;
+            args(2:2:end) = struct2cell(s);
+        end
+
         function str = bool2onoff(v)
             if v
                 str = 'on';

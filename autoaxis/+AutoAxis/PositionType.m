@@ -43,7 +43,13 @@ classdef PositionType < uint32
                     field = 'width';           
                 case PositionType.HCenter
                     field = 'hcenter';
-               
+
+                case PositionType.MarkerDiameter
+                    % in points, unlike every other field, which are data units.
+                    % getAggregateValue's MarkerDiameter case below depends on this
+                    % resolving; without it, reading MarkerDiameter errors.
+                    field = 'markerDiameter';
+
                 otherwise
                     field = '';
             end
