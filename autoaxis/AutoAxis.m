@@ -4701,6 +4701,41 @@ classdef AutoAxis < handle & matlab.mixin.Copyable
             ax.applyAnnotationAlignment();
         end
 
+        function tightAxisDecorations(ax, offset, varargin)
+            % Shrink the gaps between the axis, its decorations, and their labels. Sets
+            % tickLabelOffset, decorationLabelOffset, axisLabelOffset, markerLabelOffset,
+            % scaleBarLabelOffset and axisPadding (all sides) to offset, which defaults to 0. Any of
+            % those can be overridden individually by name. Values are in AutoAxis units (cm), not
+            % multiplied by getFigureSizeScale(). One-shot: later assignments to these properties
+            % win. Note that tickLabelOffset also sets the gap between tick labels and the x/y label.
+            %
+            %   aa.tightAxisDecorations();                        % everything to 0
+            %   aa.tightAxisDecorations(0.02, axisPadding=0.1);   % 0.02 everywhere but the padding
+            p = inputParser();
+            p.addOptional('offset', [], @(v) isempty(v) || (isnumeric(v) && isscalar(v)));
+            names = ["tickLabelOffset", "decorationLabelOffset", "axisLabelOffset", ...
+                "markerLabelOffset", "scaleBarLabelOffset", "axisPadding"];
+            for name = names
+                p.addParameter(name, [], @isnumeric);
+            end
+            if nargin < 2
+                offset = [];
+            end
+            p.parse(offset, varargin{:});
+
+            offset = p.Results.offset;
+            if isempty(offset)
+                offset = 0;
+            end
+            for name = names
+                v = p.Results.(name);
+                if isempty(v)
+                    v = offset;
+                end
+                ax.(name) = v;
+            end
+        end
+
         function applyAnnotationAlignment(ax)
             % the settings alignAxisAnnotations keeps in force; see there
             t = ax.alignedAnnotationThickness;
